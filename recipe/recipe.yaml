@@ -20,7 +20,7 @@ schema_version: 1
 # installs, which would otherwise clobber the app's binary. `solidcraft-cli` is on `PATH` anyway.
 
 context:
-  version: "0.68.0"
+  version: "0.69.0"
 
 recipe:
   name: solidcraft
@@ -35,7 +35,7 @@ outputs:
       version: ${{ version }}
     source:
       url: https://github.com/tangency-labs/solidcraft/archive/refs/tags/v${{ version }}.tar.gz
-      sha256: 1d598fbbdd6e6e956ef32e8eb41817cd6e8935306b670c2286b3405a4fde53c2
+      sha256: f22459aabf9d4ccb17652c289570e6954b9e69370555d820e1cfbacfbe157e41
     build:
       script:
         # No line tables: they are a large share of the target directory (and of the package),
@@ -43,16 +43,36 @@ outputs:
         env:
           CARGO_PROFILE_RELEASE_DEBUG: "0"
         content:
-          # Install the CLI with the render library the app bundles, which keeps its build as
-          # close to the app's as the feature sets allow. (The app also enables the engine's
-          # anonymous usage statistics, so the engine is still compiled once for each binary.)
+          # Build the engine once. The app's executable is also the CLI: `solidcraft-cli` is upstream's
+          # small launcher (`solidcraft-cli-bundle`), which starts the app beside it with `--cli`, as
+          # in upstream's desktop packages. Building the standalone CLI as well compiles and links
+          # the engine a second time, which took the osx-64 build past the 6 hour CI limit.
+          - if: osx
+            then:
+              # The launcher looks for the app bundle's `SolidCraft`; here the app is `solidcraft`,
+              # which is another name on a case-sensitive volume. (The grep fails the build if
+              # upstream changes the line.)
+              - grep -qF '{ "SolidCraft" }' apps/solidcraft-cli/src/bundle_stub.rs
+              - sed -i.bak 's/{ "SolidCraft" }/{ "solidcraft" }/' apps/solidcraft-cli/src/bundle_stub.rs
+          - if: linux
+            then:
+              # Compiling solidcraft-engine takes over 11 GB, so any other large crate beside it runs
+              # the 16 GB CI runners out of memory. Build the launcher first, one crate at a time:
+              # that compiles the engine, and the build below reuses it. Keep the packages the same
+              # in both, or their features differ and the engine is compiled again.
+              - cargo build --release --locked -p solidcraft -p solidcraft-cli --bin solidcraft-cli-bundle --jobs 1
           - if: unix
             then:
-              - cargo install --locked --no-track --path apps/solidcraft --root "${PREFIX}"
-              - cargo install --locked --no-track --path apps/solidcraft-cli --root "${PREFIX}" --features bundled-render-library
-            else:
-              - cargo install --locked --no-track --path apps/solidcraft --root "%LIBRARY_PREFIX%"
-              - cargo install --locked --no-track --path apps/solidcraft-cli --root "%LIBRARY_PREFIX%" --features bundled-render-library
+              - cargo build --release --locked -p solidcraft -p solidcraft-cli --bin solidcraft --bin solidcraft-cli-bundle
+              - mkdir -p "${PREFIX}/bin"
+              - install -m755 "target/${CARGO_BUILD_TARGET}/release/solidcraft" "${PREFIX}/bin/solidcraft"
+              - install -m755 "target/${CARGO_BUILD_TARGET}/release/solidcraft-cli-bundle" "${PREFIX}/bin/solidcraft-cli"
+          - if: win
+            then:
+              - cargo build --release --locked -p solidcraft -p solidcraft-cli --bin solidcraft --bin solidcraft-cli-bundle
+              - if not exist "%LIBRARY_BIN%" mkdir "%LIBRARY_BIN%"
+              - copy /Y "target\%CARGO_BUILD_TARGET%\release\solidcraft.exe" "%LIBRARY_BIN%\solidcraft.exe"
+              - copy /Y "target\%CARGO_BUILD_TARGET%\release\solidcraft-cli-bundle.exe" "%LIBRARY_BIN%\solidcraft-cli.exe"
           # Desktop integration: the entry upstream's .deb and .rpm install, with the hicolor
           # icons it names, and the design MIME type (.sc files).
           - if: linux
@@ -125,6 +145,9 @@ outputs:
                 - solidcraft-cli commands > /dev/null
                 - solidcraft-cli run run-box.json --out box.step
                 - test -s box.step
+                # AI clients must be given the CLI's path, not the app's, which opens the window.
+                - mkdir -p home/.cursor
+                - HOME="$PWD/home" solidcraft-cli mcp setup --dry-run --client cursor | grep -F 'bin/solidcraft-cli"'
               else:
                 - solidcraft --version
                 - solidcraft --help > NUL
@@ -163,7 +186,7 @@ outputs:
       version: ${{ version }}
     source:
       url: https://github.com/tangency-labs/solidcraft/archive/refs/tags/v${{ version }}.tar.gz
-      sha256: 1d598fbbdd6e6e956ef32e8eb41817cd6e8935306b670c2286b3405a4fde53c2
+      sha256: f22459aabf9d4ccb17652c289570e6954b9e69370555d820e1cfbacfbe157e41
     build:
       noarch: python
       # Only the session daemon: the desktop app owns `bin/solidcraft` (see the note at the top).
