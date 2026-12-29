@@ -20,7 +20,7 @@ schema_version: 1
 # installs, which would otherwise clobber the app's binary. `solidcraft-cli` is on `PATH` anyway.
 
 context:
-  version: "0.76.0"
+  version: "0.77.0-nightly.20261229.253.1"
 
 recipe:
   name: solidcraft
@@ -35,7 +35,7 @@ outputs:
       version: ${{ version }}
     source:
       url: https://github.com/tangency-labs/solidcraft/archive/refs/tags/v${{ version }}.tar.gz
-      sha256: c33a9dc336b93682a177eb2732818693c1ca12daef178a6ac5cacbfea1748163
+      sha256: d4746d2260238658443a8f22ecdddcff345abf383fa5656b5660f8941ebcb74d
     build:
       script:
         # No line tables: they are a large share of the target directory (and of the package),
@@ -186,7 +186,7 @@ outputs:
       version: ${{ version }}
     source:
       url: https://github.com/tangency-labs/solidcraft/archive/refs/tags/v${{ version }}.tar.gz
-      sha256: c33a9dc336b93682a177eb2732818693c1ca12daef178a6ac5cacbfea1748163
+      sha256: d4746d2260238658443a8f22ecdddcff345abf383fa5656b5660f8941ebcb74d
     build:
       noarch: python
       # Only the session daemon: the desktop app owns `bin/solidcraft` (see the note at the top).
